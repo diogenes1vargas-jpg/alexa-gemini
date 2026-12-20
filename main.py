@@ -1,4 +1,6 @@
 import os
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import requests
 from fastapi import FastAPI, Request
 
@@ -8,14 +10,19 @@ app = FastAPI()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={GEMINI_API_KEY}"
 
-
 def consultar_gemini(pregunta: str) -> str:
     if not GEMINI_API_KEY:
         print("ERROR GEMINI: GEMINI_API_KEY está vacía en Render", flush=True)
         return "Falta configurar la clave de API de Gemini en el servidor."
     
+    hora_ve = datetime.now(ZoneInfo("America/Caracas")).strftime("%d/%m/%Y %I:%M %p")
+    hora_es = datetime.now(ZoneInfo("Europe/Madrid")).strftime("%d/%m/%Y %I:%M %p")
+
     headers = {"Content-Type": "application/json"}
     prompt = (
+        f"Información actual en tiempo real: en Venezuela (Caracas) son las {hora_ve} "
+        f"y en Madrid (España) son las {hora_es}. "
+        "Usa estos datos si te preguntan la hora o la fecha. "
         "Responde de forma breve, clara y directa en español (máximo 3 o 4 oraciones), "
         "sin usar asteriscos, viñetas ni emojis, ya que tu respuesta será leída en voz alta "
         f"por un altavoz inteligente. Pregunta: {pregunta}"
@@ -101,3 +108,4 @@ async def alexa_webhook(request: Request):
         return construir_respuesta("Hasta luego.", terminar_sesion=True)
 
     return construir_respuesta("No supe cómo procesar eso. Intenta de nuevo.", "¿Qué me quieres preguntar?")
+untar?")
