@@ -5,11 +5,12 @@ from fastapi import FastAPI, Request
 app = FastAPI()
 
 # Render nos dará esta variable de forma segura
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
 
 def consultar_gemini(pregunta: str) -> str:
     if not GEMINI_API_KEY:
+        print("ERROR GEMINI: GEMINI_API_KEY está vacía en Render", flush=True)
         return "Falta configurar la clave de API de Gemini en el servidor."
     
     headers = {"Content-Type": "application/json"}
@@ -25,11 +26,14 @@ def consultar_gemini(pregunta: str) -> str:
     }
     try:
         response = requests.post(GEMINI_URL, headers=headers, json=payload, timeout=7)
-        response.raise_for_status()
+        if not response.ok:
+            print(f"ERROR GEMINI HTTP {response.status_code}: {response.text}", flush=True)
+            return "Lo siento, tuve un problema al conectar con Gemini en este momento."
         data = response.json()
         texto = data["candidates"][0]["content"]["parts"][0]["text"]
-        return texto.replace("*", "").replace("#", "")
-    except Exception:
+        return texto.replace("*", "").replace("#", "").strip()
+    except Exception as e:
+        print(f"ERROR GEMINI EXCEPCION: {repr(e)}", flush=True)
         return "Lo siento, tuve un problema al conectar con Gemini en este momento."
 
 def construir_respuesta(texto: str, reprompt: str = None, terminar_sesion: bool = False):
@@ -91,5 +95,8 @@ async def alexa_webhook(request: Request):
 
         elif intent_name in ("AMAZON.CancelIntent", "AMAZON.StopIntent"):
             return construir_respuesta("¡Hasta luego!", terminar_sesion=True)
+
+    elif req_type == "SessionEndedRequest":
+        return construir_respuesta("Hasta luego.", terminar_sesion=True)
 
     return construir_respuesta("No supe cómo procesar eso. Intenta de nuevo.", "¿Qué me quieres preguntar?")
