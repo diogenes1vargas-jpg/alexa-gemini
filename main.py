@@ -1,6 +1,20 @@
+    hora_ve = datetime.now(ZoneInfo("America/Caracas")).strftime("%d/%m/%Y %I:%M %p")
+    hora_es = datetime.now(ZoneInfo("Europe/Madrid")).strftime("%d/%m/%Y %I:%M %p")
+```[cite: 9]
+
+En Render (que corre sobre un contenedor Linux ligero), **`ZoneInfo` no encuentra las zonas horarias** si no está instalado el paquete `tzdata`, o si faltó indentación/importación. Además, la **línea 101** del final muestra que también quedó un espacio o un `return` huérfano fuera de lugar (`return construir_respuesta("Hasta luego.", terminar_sesion=True)`).
+
+Para que no dependas de `tzdata` ni de `ZoneInfo` en Render, lo más limpio y seguro es usar **`timezone(timedelta(...))`** (que viene 100% nativo en Python y nunca falla en Render):
+* Venezuela (Caracas): `UTC-4` todo el año.
+* España (Madrid): `UTC+1` en invierno (y `UTC+2` en verano).
+
+### Cómo arreglarlo en 1 minuto
+
+En GitHub, abre `main.py`, pulsa el lápiz (**Edit this file**) y reemplaza todo por este código:
+
+```python
 import os
-from datetime import datetime
-from zoneinfo import ZoneInfo
+from datetime import datetime, timedelta, timezone
 import requests
 from fastapi import FastAPI, Request
 
@@ -15,8 +29,9 @@ def consultar_gemini(pregunta: str) -> str:
         print("ERROR GEMINI: GEMINI_API_KEY está vacía en Render", flush=True)
         return "Falta configurar la clave de API de Gemini en el servidor."
     
-    hora_ve = datetime.now(ZoneInfo("America/Caracas")).strftime("%d/%m/%Y %I:%M %p")
-    hora_es = datetime.now(ZoneInfo("Europe/Madrid")).strftime("%d/%m/%Y %I:%M %p")
+    ahora_utc = datetime.now(timezone.utc)
+    hora_ve = (ahora_utc - timedelta(hours=4)).strftime("%d/%m/%Y %I:%M %p")
+    hora_es = (ahora_utc + timedelta(hours=1)).strftime("%d/%m/%Y %I:%M %p")
 
     headers = {"Content-Type": "application/json"}
     prompt = (
@@ -108,4 +123,4 @@ async def alexa_webhook(request: Request):
         return construir_respuesta("Hasta luego.", terminar_sesion=True)
 
     return construir_respuesta("No supe cómo procesar eso. Intenta de nuevo.", "¿Qué me quieres preguntar?")
-untar?")
+
