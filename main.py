@@ -1,0 +1,95 @@
+import os
+import requests
+from fastapi import FastAPI, Request
+
+app = FastAPI()
+
+# Render nos dará esta variable de forma segura
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
+
+def consultar_gemini(pregunta: str) -> str:
+    if not GEMINI_API_KEY:
+        return "Falta configurar la clave de API de Gemini en el servidor."
+    
+    headers = {"Content-Type": "application/json"}
+    prompt = (
+        "Responde de forma breve, clara y directa en español (máximo 3 o 4 oraciones), "
+        "sin usar asteriscos, viñetas ni emojis, ya que tu respuesta será leída en voz alta "
+        f"por un altavoz inteligente. Pregunta: {pregunta}"
+    )
+    payload = {
+        "contents": [{
+            "parts": [{"text": prompt}]
+        }]
+    }
+    try:
+        response = requests.post(GEMINI_URL, headers=headers, json=payload, timeout=7)
+        response.raise_for_status()
+        data = response.json()
+        texto = data["candidates"][0]["content"]["parts"][0]["text"]
+        return texto.replace("*", "").replace("#", "")
+    except Exception:
+        return "Lo siento, tuve un problema al conectar con Gemini en este momento."
+
+def construir_respuesta(texto: str, reprompt: str = None, terminar_sesion: bool = False):
+    response_body = {
+        "outputSpeech": {
+            "type": "PlainText",
+            "text": texto
+        },
+        "shouldEndSession": terminar_sesion
+    }
+    if reprompt and not terminar_sesion:
+        response_body["reprompt"] = {
+            "outputSpeech": {
+                "type": "PlainText",
+                "text": reprompt
+            }
+        }
+    return {
+        "version": "1.0",
+        "response": response_body
+    }
+
+@app.get("/")
+def health_check():
+    return {"status": "ok", "message": "Servidor Alexa-Gemini funcionando"}
+
+@app.post("/alexa")
+async def alexa_webhook(request: Request):
+    body = await request.json()
+    req = body.get("request", {})
+    req_type = req.get("type")
+
+    if req_type == "LaunchRequest":
+        return construir_respuesta(
+            "Hola, estás conectado con Gemini. ¿Qué me quieres preguntar?",
+            "¿Sigues ahí? Dime tu pregunta."
+        )
+
+    elif req_type == "IntentRequest":
+        intent = req.get("intent", {})
+        intent_name = intent.get("name")
+
+        if intent_name == "ChatIntent":
+            slots = intent.get("slots", {})
+            query = slots.get("query", {}).get("value")
+            if not query:
+                return construir_respuesta(
+                    "No entendí bien tu pregunta, ¿puedes repetirla?",
+                    "Dime qué deseas consultar."
+                )
+            respuesta = consultar_gemini(query)
+            return construir_respuesta(respuesta, "¿Quieres preguntar algo más?")
+
+        elif intent_name == "AMAZON.HelpIntent":
+            return construir_respuesta(
+                "Puedes hacerme cualquier pregunta y la responderé usando Gemini. ¿Qué deseas saber?",
+                "¿Qué deseas saber?"
+            )
+
+        elif intent_name in ("AMAZON.CancelIntent", "AMAZON.StopIntent"):
+            return construir_respuesta("¡Hasta luego!", terminar_sesion=True)
+
+    return construir_respuesta("No supe cómo procesar eso. Intenta de nuevo.", "¿Qué me quieres preguntar?")
