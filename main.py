@@ -5,26 +5,26 @@ from fastapi import FastAPI, Request
 
 app = FastAPI()
 
-# Render nos dará esta variable de forma segura
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={GEMINI_API_KEY}"
 
+
 def consultar_gemini(pregunta: str) -> str:
     if not GEMINI_API_KEY:
-        print("ERROR GEMINI: GEMINI_API_KEY está vacía en Render", flush=True)
+        print("ERROR GEMINI: GEMINI_API_KEY esta vacia en Render", flush=True)
         return "Falta configurar la clave de API de Gemini en el servidor."
-    
+
     ahora_utc = datetime.now(timezone.utc)
     hora_ve = (ahora_utc - timedelta(hours=4)).strftime("%d/%m/%Y %I:%M %p")
     hora_es = (ahora_utc + timedelta(hours=1)).strftime("%d/%m/%Y %I:%M %p")
 
     headers = {"Content-Type": "application/json"}
     prompt = (
-        f"Información actual en tiempo real: en Venezuela (Caracas) son las {hora_ve} "
-        f"y en Madrid (España) son las {hora_es}. "
+        f"Informacion actual en tiempo real: en Venezuela (Caracas) son las {hora_ve} "
+        f"y en Madrid (Espana) son las {hora_es}. "
         "Usa estos datos si te preguntan la hora o la fecha. "
-        "Responde de forma breve, clara y directa en español (máximo 3 o 4 oraciones), "
-        "sin usar asteriscos, viñetas ni emojis, ya que tu respuesta será leída en voz alta "
+        "Responde de forma breve, clara y directa en espanol (maximo 3 o 4 oraciones), "
+        "sin usar asteriscos, vinetas ni emojis, ya que tu respuesta sera leida en voz alta "
         f"por un altavoz inteligente. Pregunta: {pregunta}"
     )
     payload = {
@@ -43,6 +43,7 @@ def consultar_gemini(pregunta: str) -> str:
     except Exception as e:
         print(f"ERROR GEMINI EXCEPCION: {repr(e)}", flush=True)
         return "Lo siento, tuve un problema al conectar con Gemini en este momento."
+
 
 def construir_respuesta(texto: str, reprompt: str = None, terminar_sesion: bool = False):
     response_body = {
@@ -64,9 +65,11 @@ def construir_respuesta(texto: str, reprompt: str = None, terminar_sesion: bool 
         "response": response_body
     }
 
+
 @app.get("/")
 def health_check():
     return {"status": "ok", "message": "Servidor Alexa-Gemini funcionando"}
+
 
 @app.post("/alexa")
 async def alexa_webhook(request: Request):
@@ -76,8 +79,8 @@ async def alexa_webhook(request: Request):
 
     if req_type == "LaunchRequest":
         return construir_respuesta(
-            "Hola, estás conectado con Gemini. ¿Qué me quieres preguntar?",
-            "¿Sigues ahí? Dime tu pregunta."
+            "Hola, estas conectado con Gemini. Que me quieres preguntar?",
+            "Sigues ahi? Dime tu pregunta."
         )
 
     elif req_type == "IntentRequest":
@@ -89,22 +92,23 @@ async def alexa_webhook(request: Request):
             query = slots.get("query", {}).get("value")
             if not query:
                 return construir_respuesta(
-                    "No entendí bien tu pregunta, ¿puedes repetirla?",
-                    "Dime qué deseas consultar."
+                    "No entendi bien tu pregunta, puedes repetirla?",
+                    "Dime que deseas consultar."
                 )
             respuesta = consultar_gemini(query)
-            return construir_respuesta(respuesta, "¿Quieres preguntar algo más?")
+            return construir_respuesta(respuesta, "Quieres preguntar algo mas?")
 
         elif intent_name == "AMAZON.HelpIntent":
             return construir_respuesta(
-                "Puedes hacerme cualquier pregunta y la responderé usando Gemini. ¿Qué deseas saber?",
-                "¿Qué deseas saber?"
+                "Puedes hacerme cualquier pregunta y la respondere usando Gemini. Que deseas saber?",
+                "Que deseas saber?"
             )
 
         elif intent_name in ("AMAZON.CancelIntent", "AMAZON.StopIntent"):
-            return construir_respuesta("¡Hasta luego!", terminar_sesion=True)
+            return construir_respuesta("Hasta luego.", terminar_sesion=True)
 
     elif req_type == "SessionEndedRequest":
         return construir_respuesta("Hasta luego.", terminar_sesion=True)
 
-    return construir_respuesta("No supe cómo procesar eso. Intenta de nuevo.", "¿Qué me quieres preguntar?")
+    return construir_respuesta("No supe como procesar eso. Intenta de nuevo.", "Que me quieres preguntar?")
+
