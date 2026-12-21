@@ -22,8 +22,7 @@ def consultar_gemini(pregunta: str) -> str:
     prompt = (
         f"Informacion actual en tiempo real: en Venezuela (Caracas) son las {hora_ve} "
         f"y en Madrid (Espana) son las {hora_es}. "
-        "Usa estos datos si te preguntan la hora o la fecha, y usa la busqueda de Google "
-        "cuando necesites informacion reciente o en vivo de internet. "
+        "Usa estos datos si te preguntan la hora o la fecha. "
         "Responde de forma breve, clara y directa en espanol (maximo 3 o 4 oraciones), "
         "sin usar asteriscos, vinetas ni emojis, ya que tu respuesta sera leida en voz alta "
         f"por un altavoz inteligente. Pregunta: {pregunta}"
@@ -31,9 +30,6 @@ def consultar_gemini(pregunta: str) -> str:
     payload = {
         "contents": [{
             "parts": [{"text": prompt}]
-        }],
-        "tools": [{
-            "google_search": {}
         }]
     }
     try:
@@ -115,4 +111,3 @@ async def alexa_webhook(request: Request):
         return construir_respuesta("Hasta luego.", terminar_sesion=True)
 
     return construir_respuesta("No supe como procesar eso. Intenta de nuevo.", "Que me quieres preguntar?")
-
