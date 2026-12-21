@@ -1,4 +1,5 @@
 import os
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 import requests
 from fastapi import FastAPI, Request
@@ -7,6 +8,26 @@ app = FastAPI()
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={GEMINI_API_KEY}"
+RSS_EL_NACIONAL = "https://www.elnacional.com/feed/"
+
+
+def obtener_titulares_el_nacional(limite: int = 5) -> str:
+    try:
+        headers = {"User-Agent": "Mozilla/5.0"}
+        resp = requests.get(RSS_EL_NACIONAL, headers=headers, timeout=4)
+        resp.raise_for_status()
+        root = ET.fromstring(resp.content)
+        titulares = []
+        for item in root.findall("./channel/item")[:limite]:
+            titulo = item.find("title")
+            if titulo is not None and titulo.text:
+                titulares.append(titulo.text.strip())
+        if not titulares:
+            return ""
+        return " | ".join(titulares)
+    except Exception as e:
+        print(f"ERROR RSS EL NACIONAL: {repr(e)}", flush=True)
+        return ""
 
 
 def consultar_gemini(pregunta: str) -> str:
@@ -18,11 +39,29 @@ def consultar_gemini(pregunta: str) -> str:
     hora_ve = (ahora_utc - timedelta(hours=4)).strftime("%d/%m/%Y %I:%M %p")
     hora_es = (ahora_utc + timedelta(hours=1)).strftime("%d/%m/%Y %I:%M %p")
 
+    pregunta_lower = pregunta.lower()
+    pide_noticias = any(
+        palabra in pregunta_lower
+        for palabra in ["noticia", "noticias", "titular", "titulares", "el nacional", "periodico"]
+    )
+
+    contexto_noticias = ""
+    if pide_noticias:
+        titulares = obtener_titulares_el_nacional(5)
+        if titulares:
+            contexto_noticias = (
+                f" Titulares actuales en tiempo real del periodico El Nacional de Venezuela: {titulares}. "
+                "Resume brevemente estos titulares para responder al usuario."
+            )
+        else:
+            contexto_noticias = " No se pudieron obtener los titulares de El Nacional en este momento, indicalo brevemente."
+
     headers = {"Content-Type": "application/json"}
     prompt = (
         f"Informacion actual en tiempo real: en Venezuela (Caracas) son las {hora_ve} "
         f"y en Madrid (Espana) son las {hora_es}. "
-        "Usa estos datos si te preguntan la hora o la fecha. "
+        "Usa estos datos si te preguntan la hora o la fecha."
+        f"{contexto_noticias} "
         "Responde de forma breve, clara y directa en espanol (maximo 3 o 4 oraciones), "
         "sin usar asteriscos, vinetas ni emojis, ya que tu respuesta sera leida en voz alta "
         f"por un altavoz inteligente. Pregunta: {pregunta}"
@@ -100,7 +139,7 @@ async def alexa_webhook(request: Request):
 
         elif intent_name == "AMAZON.HelpIntent":
             return construir_respuesta(
-                "Puedes hacerme cualquier pregunta y la respondere usando Gemini. Que deseas saber?",
+                "Puedes hacerme cualquier pregunta, pedirme la hora o los titulares de El Nacional. Que deseas saber?",
                 "Que deseas saber?"
             )
 
